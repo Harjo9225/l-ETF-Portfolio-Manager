@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Wallet, Plus, Edit3, Trash2, Download, Upload, TrendingUp, TrendingDown } from 'lucide-react';
+import { Wallet, Plus, Edit3, Trash2, Download, Upload, TrendingUp, TrendingDown, PieChart, BarChart3, LineChart, Target, DollarSign } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
@@ -7,15 +8,23 @@ import { Input } from '../components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
 import { Label } from '../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { usePortfolio } from '../hooks/usePortfolio';
 import { useToast } from '../hooks/use-toast';
 import { mockCategories } from '../components/mock';
+import PortfolioChart from '../components/PortfolioChart';
+import AnimatedCard, { AnimatedCardHeader, AnimatedCardContent } from '../components/AnimatedCard';
+import StatCard from '../components/StatCard';
+import FloatingActionButton from '../components/FloatingActionButton';
+import LoadingSpinner from '../components/LoadingSpinner';
 
 const PortfolioPage = () => {
   const { portfolio, addToPortfolio, updatePortfolioItem, removeFromPortfolio, exportPortfolio, importPortfolio } = usePortfolio();
   const { toast } = useToast();
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [activeChartType, setActiveChartType] = useState('allocation');
+  const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
     symbol: '',
     name: '',
@@ -37,8 +46,11 @@ const PortfolioPage = () => {
     setEditingItem(null);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setIsLoading(true);
+    await new Promise(resolve => setTimeout(resolve, 800)); // Simulate API call
+    
     const portfolioItem = {
       ...formData,
       quantity: parseFloat(formData.quantity),
@@ -63,6 +75,7 @@ const PortfolioPage = () => {
 
     resetForm();
     setIsAddDialogOpen(false);
+    setIsLoading(false);
   };
 
   const handleEdit = (item) => {
@@ -78,7 +91,7 @@ const PortfolioPage = () => {
     setIsAddDialogOpen(true);
   };
 
-  const handleDelete = (id, symbol) => {
+  const handleDelete = async (id, symbol) => {
     removeFromPortfolio(id);
     toast({
       title: "ETF rimosso",
@@ -118,6 +131,12 @@ const PortfolioPage = () => {
     }, 0);
   };
 
+  const getTotalGainLossPercentage = () => {
+    const totalCost = portfolio.reduce((total, item) => total + (item.quantity * item.purchasePrice), 0);
+    if (totalCost === 0) return 0;
+    return (getTotalGainLoss() / totalCost) * 100;
+  };
+
   const getCategoryColor = (category) => {
     const colors = {
       'azionario': 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
@@ -129,67 +148,284 @@ const PortfolioPage = () => {
     return colors[category] || 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200';
   };
 
+  const fabActions = [
+    {
+      id: 'add-etf',
+      label: 'Aggiungi ETF',
+      icon: <Plus className="h-5 w-5" />,
+      onClick: () => {
+        resetForm();
+        setIsAddDialogOpen(true);
+      },
+      color: 'bg-blue-600 hover:bg-blue-700'
+    },
+    {
+      id: 'export',
+      label: 'Esporta',
+      icon: <Download className="h-5 w-5" />,
+      onClick: handleExport,
+      color: 'bg-green-600 hover:bg-green-700'
+    }
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Portfolio Summary */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Wallet className="h-5 w-5" />
-            Il tuo Portafoglio
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="text-center">
-              <p className="text-sm text-slate-600 dark:text-slate-400">Valore Totale</p>
-              <p className="text-2xl font-bold text-slate-900 dark:text-white">
-                €{getTotalValue().toFixed(2)}
-              </p>
-            </div>
-            <div className="text-center">
-              <p className="text-sm text-slate-600 dark:text-slate-400">Guadagno/Perdita</p>
-              <p className={`text-2xl font-bold ${getTotalGainLoss() >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                {getTotalGainLoss() >= 0 ? '+' : ''}€{getTotalGainLoss().toFixed(2)}
-              </p>
+    <div className="space-y-6 pb-6">
+      {/* Portfolio Stats */}
+      <motion.div 
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="grid grid-cols-1 md:grid-cols-3 gap-4"
+      >
+        <StatCard
+          title="Valore Totale"
+          value={getTotalValue()}
+          icon={DollarSign}
+          gradient={true}
+          delay={0}
+        />
+        <StatCard
+          title="Guadagno/Perdita"
+          value={getTotalGainLoss()}
+          change={getTotalGainLossPercentage()}
+          changeType={getTotalGainLoss() >= 0 ? 'positive' : 'negative'}
+          icon={getTotalGainLoss() >= 0 ? TrendingUp : TrendingDown}
+          delay={0.1}
+        />
+        <StatCard
+          title="Numero ETF"
+          value={portfolio.length}
+          icon={Target}
+          currency=""
+          delay={0.2}
+        />
+      </motion.div>
+
+      {/* Chart Section */}
+      <AnimatedCard delay={0.3}>
+        <AnimatedCardHeader icon={<PieChart />}>
+          <CardTitle>Analisi Portafoglio</CardTitle>
+        </AnimatedCardHeader>
+        <AnimatedCardContent>
+          <Tabs value={activeChartType} onValueChange={setActiveChartType}>
+            <TabsList className="grid w-full grid-cols-3 mb-6">
+              <TabsTrigger value="allocation" className="flex items-center gap-2">
+                <PieChart className="h-4 w-4" />
+                Allocazione
+              </TabsTrigger>
+              <TabsTrigger value="performance" className="flex items-center gap-2">
+                <BarChart3 className="h-4 w-4" />
+                Performance
+              </TabsTrigger>
+              <TabsTrigger value="timeline" className="flex items-center gap-2">
+                <LineChart className="h-4 w-4" />
+                Andamento
+              </TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="allocation">
+              <PortfolioChart portfolio={portfolio} type="allocation" />
+            </TabsContent>
+            <TabsContent value="performance">
+              <PortfolioChart portfolio={portfolio} type="performance" />
+            </TabsContent>
+            <TabsContent value="timeline">
+              <PortfolioChart portfolio={portfolio} type="timeline" />
+            </TabsContent>
+          </Tabs>
+        </AnimatedCardContent>
+      </AnimatedCard>
+
+      {/* Portfolio Items */}
+      <AnimatedCard delay={0.4}>
+        <AnimatedCardHeader icon={<Wallet />}>
+          <div className="flex items-center justify-between w-full">
+            <CardTitle>Il tuo Portafoglio</CardTitle>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={handleExport}>
+                <Download className="h-4 w-4 mr-2" />
+                Esporta
+              </Button>
+              <Button variant="outline" size="sm" asChild>
+                <label htmlFor="import-file" className="cursor-pointer">
+                  <Upload className="h-4 w-4 mr-2" />
+                  Importa
+                </label>
+              </Button>
+              <input
+                id="import-file"
+                type="file"
+                accept=".json"
+                onChange={handleImport}
+                className="hidden"
+              />
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </AnimatedCardHeader>
+        <AnimatedCardContent>
+          <AnimatePresence mode="wait">
+            {portfolio.length === 0 ? (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                className="text-center py-12"
+              >
+                <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-gradient-to-br from-blue-100 to-purple-100 dark:from-blue-900/30 dark:to-purple-900/30 flex items-center justify-center">
+                  <Wallet className="h-10 w-10 text-blue-600 dark:text-blue-400" />
+                </div>
+                <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">
+                  Il tuo portafoglio è vuoto
+                </h3>
+                <p className="text-slate-600 dark:text-slate-400 mb-6">
+                  Inizia aggiungendo il tuo primo ETF per tracciare i tuoi investimenti
+                </p>
+                <Button onClick={() => setIsAddDialogOpen(true)} size="lg">
+                  <Plus className="h-5 w-5 mr-2" />
+                  Aggiungi il primo ETF
+                </Button>
+              </motion.div>
+            ) : (
+              <div className="space-y-4">
+                {portfolio.map((item, index) => {
+                  const gainLoss = (item.currentPrice - item.purchasePrice) * item.quantity;
+                  const gainLossPercentage = ((item.currentPrice - item.purchasePrice) / item.purchasePrice) * 100;
+                  
+                  return (
+                    <motion.div
+                      key={item.id}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -20 }}
+                      transition={{ delay: index * 0.1 }}
+                      whileHover={{ y: -2 }}
+                      className="group"
+                    >
+                      <Card className="transition-all duration-300 hover:shadow-lg border-0 shadow-md bg-gradient-to-r from-white to-slate-50 dark:from-slate-800 dark:to-slate-900">
+                        <CardContent className="p-6">
+                          <div className="flex justify-between items-start mb-4">
+                            <div className="flex-1">
+                              <div className="flex items-center gap-3 mb-2">
+                                <motion.h3 
+                                  className="font-bold text-xl bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent"
+                                  whileHover={{ scale: 1.05 }}
+                                >
+                                  {item.symbol}
+                                </motion.h3>
+                                <Badge className={getCategoryColor(item.category)}>
+                                  {item.category}
+                                </Badge>
+                              </div>
+                              <p className="text-sm text-slate-600 dark:text-slate-400 mb-2">
+                                {item.name}
+                              </p>
+                              <p className="text-xs text-slate-500 dark:text-slate-500">
+                                Acquistato il {new Date(item.purchaseDate).toLocaleDateString('it-IT')}
+                              </p>
+                            </div>
+                            <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.95 }}>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() => handleEdit(item)}
+                                  className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                >
+                                  <Edit3 className="h-4 w-4" />
+                                </Button>
+                              </motion.div>
+                              <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.95 }}>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() => handleDelete(item.id, item.symbol)}
+                                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </motion.div>
+                            </div>
+                          </div>
+                          
+                          <div className="grid grid-cols-2 gap-6 text-sm mb-4">
+                            <div className="space-y-2">
+                              <div className="flex justify-between">
+                                <span className="text-slate-600 dark:text-slate-400">Quantità:</span>
+                                <span className="font-medium">{item.quantity}</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-slate-600 dark:text-slate-400">Prezzo acquisto:</span>
+                                <span className="font-medium">€{item.purchasePrice.toFixed(2)}</span>
+                              </div>
+                            </div>
+                            <div className="space-y-2">
+                              <div className="flex justify-between">
+                                <span className="text-slate-600 dark:text-slate-400">Prezzo attuale:</span>
+                                <span className="font-medium">€{item.currentPrice.toFixed(2)}</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-slate-600 dark:text-slate-400">Valore totale:</span>
+                                <span className="font-semibold">€{(item.quantity * item.currentPrice).toFixed(2)}</span>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          <div className="pt-4 border-t border-slate-200 dark:border-slate-700">
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-slate-600 dark:text-slate-400">
+                                Guadagno/Perdita:
+                              </span>
+                              <motion.div 
+                                className="flex items-center gap-2"
+                                whileHover={{ scale: 1.05 }}
+                              >
+                                {gainLoss >= 0 ? (
+                                  <TrendingUp className="h-4 w-4 text-green-600" />
+                                ) : (
+                                  <TrendingDown className="h-4 w-4 text-red-600" />
+                                )}
+                                <div className="text-right">
+                                  <div className={`font-bold ${gainLoss >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                    {gainLoss >= 0 ? '+' : ''}€{gainLoss.toFixed(2)}
+                                  </div>
+                                  <div className={`text-xs ${gainLoss >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                    ({gainLoss >= 0 ? '+' : ''}{gainLossPercentage.toFixed(2)}%)
+                                  </div>
+                                </div>
+                              </motion.div>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            )}
+          </AnimatePresence>
+        </AnimatedCardContent>
+      </AnimatedCard>
 
-      {/* Actions */}
-      <div className="flex gap-3">
-        <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-          <DialogTrigger asChild>
-            <Button className="flex-1" onClick={resetForm}>
-              <Plus className="h-4 w-4 mr-2" />
-              Aggiungi ETF
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>
-                {editingItem ? 'Modifica ETF' : 'Aggiungi ETF'}
-              </DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4">
+      {/* Floating Action Button */}
+      <FloatingActionButton actions={fabActions} />
+
+      {/* Add/Edit ETF Dialog */}
+      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="h-5 w-5" />
+              {editingItem ? 'Modifica ETF' : 'Aggiungi ETF'}
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label htmlFor="symbol">Simbolo</Label>
                 <Input
                   id="symbol"
                   value={formData.symbol}
-                  onChange={(e) => setFormData({...formData, symbol: e.target.value})}
+                  onChange={(e) => setFormData({...formData, symbol: e.target.value.toUpperCase()})}
                   placeholder="Es: VWCE"
-                  required
-                />
-              </div>
-              <div>
-                <Label htmlFor="name">Nome</Label>
-                <Input
-                  id="name"
-                  value={formData.name}
-                  onChange={(e) => setFormData({...formData, name: e.target.value})}
-                  placeholder="Es: Vanguard FTSE All-World"
                   required
                 />
               </div>
@@ -201,7 +437,7 @@ const PortfolioPage = () => {
                   required
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Seleziona categoria" />
+                    <SelectValue placeholder="Categoria" />
                   </SelectTrigger>
                   <SelectContent>
                     {mockCategories.map(category => (
@@ -212,6 +448,20 @@ const PortfolioPage = () => {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+            
+            <div>
+              <Label htmlFor="name">Nome ETF</Label>
+              <Input
+                id="name"
+                value={formData.name}
+                onChange={(e) => setFormData({...formData, name: e.target.value})}
+                placeholder="Es: Vanguard FTSE All-World"
+                required
+              />
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label htmlFor="quantity">Quantità</Label>
                 <Input
@@ -221,11 +471,12 @@ const PortfolioPage = () => {
                   min="0"
                   value={formData.quantity}
                   onChange={(e) => setFormData({...formData, quantity: e.target.value})}
+                  placeholder="10"
                   required
                 />
               </div>
               <div>
-                <Label htmlFor="purchasePrice">Prezzo di acquisto (€)</Label>
+                <Label htmlFor="purchasePrice">Prezzo (€)</Label>
                 <Input
                   id="purchasePrice"
                   type="number"
@@ -233,147 +484,37 @@ const PortfolioPage = () => {
                   min="0"
                   value={formData.purchasePrice}
                   onChange={(e) => setFormData({...formData, purchasePrice: e.target.value})}
+                  placeholder="85.50"
                   required
                 />
               </div>
-              <div>
-                <Label htmlFor="purchaseDate">Data di acquisto</Label>
-                <Input
-                  id="purchaseDate"
-                  type="date"
-                  value={formData.purchaseDate}
-                  onChange={(e) => setFormData({...formData, purchaseDate: e.target.value})}
-                  required
-                />
-              </div>
-              <Button type="submit" className="w-full">
-                {editingItem ? 'Aggiorna ETF' : 'Aggiungi ETF'}
-              </Button>
-            </form>
-          </DialogContent>
-        </Dialog>
-
-        <Button variant="outline" onClick={handleExport}>
-          <Download className="h-4 w-4 mr-2" />
-          Esporta
-        </Button>
-        
-        <Button variant="outline" asChild>
-          <label htmlFor="import-file" className="cursor-pointer">
-            <Upload className="h-4 w-4 mr-2" />
-            Importa
-          </label>
-        </Button>
-        <input
-          id="import-file"
-          type="file"
-          accept=".json"
-          onChange={handleImport}
-          className="hidden"
-        />
-      </div>
-
-      {/* Portfolio Items */}
-      <div className="space-y-4">
-        {portfolio.length === 0 ? (
-          <Card>
-            <CardContent className="text-center py-8">
-              <Wallet className="h-12 w-12 text-slate-400 mx-auto mb-4" />
-              <p className="text-slate-600 dark:text-slate-400 mb-4">
-                Il tuo portafoglio è vuoto
-              </p>
-              <Button onClick={() => setIsAddDialogOpen(true)}>
-                <Plus className="h-4 w-4 mr-2" />
-                Aggiungi il primo ETF
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          portfolio.map((item) => {
-            const gainLoss = (item.currentPrice - item.purchasePrice) * item.quantity;
-            const gainLossPercentage = ((item.currentPrice - item.purchasePrice) / item.purchasePrice) * 100;
+            </div>
             
-            return (
-              <Card key={item.id} className="hover:shadow-md transition-shadow">
-                <CardContent className="p-6">
-                  <div className="flex justify-between items-start mb-4">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
-                        <h3 className="font-semibold text-lg text-blue-600 dark:text-blue-400">
-                          {item.symbol}
-                        </h3>
-                        <Badge className={getCategoryColor(item.category)}>
-                          {item.category}
-                        </Badge>
-                      </div>
-                      <p className="text-sm text-slate-600 dark:text-slate-400 mb-2">
-                        {item.name}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-500">
-                        Acquistato il {new Date(item.purchaseDate).toLocaleDateString('it-IT')}
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => handleEdit(item)}
-                      >
-                        <Edit3 className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => handleDelete(item.id, item.symbol)}
-                        className="text-red-600 hover:text-red-700"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                  
-                  <div className="grid grid-cols-2 gap-4 text-sm">
-                    <div>
-                      <span className="text-slate-600 dark:text-slate-400">Quantità:</span>
-                      <span className="ml-1 font-medium">{item.quantity}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-600 dark:text-slate-400">Prezzo di acquisto:</span>
-                      <span className="ml-1 font-medium">€{item.purchasePrice.toFixed(2)}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-600 dark:text-slate-400">Prezzo attuale:</span>
-                      <span className="ml-1 font-medium">€{item.currentPrice.toFixed(2)}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-600 dark:text-slate-400">Valore totale:</span>
-                      <span className="ml-1 font-medium">€{(item.quantity * item.currentPrice).toFixed(2)}</span>
-                    </div>
-                  </div>
-                  
-                  <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-slate-600 dark:text-slate-400">
-                        Guadagno/Perdita:
-                      </span>
-                      <div className="flex items-center gap-1">
-                        {gainLoss >= 0 ? (
-                          <TrendingUp className="h-4 w-4 text-green-600" />
-                        ) : (
-                          <TrendingDown className="h-4 w-4 text-red-600" />
-                        )}
-                        <span className={`font-medium ${gainLoss >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                          {gainLoss >= 0 ? '+' : ''}€{gainLoss.toFixed(2)} ({gainLoss >= 0 ? '+' : ''}{gainLossPercentage.toFixed(2)}%)
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })
-        )}
-      </div>
+            <div>
+              <Label htmlFor="purchaseDate">Data acquisto</Label>
+              <Input
+                id="purchaseDate"
+                type="date"
+                value={formData.purchaseDate}
+                onChange={(e) => setFormData({...formData, purchaseDate: e.target.value})}
+                max={new Date().toISOString().split('T')[0]}
+                required
+              />
+            </div>
+            
+            <Button type="submit" className="w-full" disabled={isLoading}>
+              {isLoading ? (
+                <LoadingSpinner size="sm" text="Salvando..." />
+              ) : (
+                <>
+                  <Plus className="h-4 w-4 mr-2" />
+                  {editingItem ? 'Aggiorna ETF' : 'Aggiungi ETF'}
+                </>
+              )}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
