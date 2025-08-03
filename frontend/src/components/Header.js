@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from './ui/button';
 import { useTheme } from '../hooks/useTheme';
 import { Moon, Sun, TrendingUp, Sparkles } from 'lucide-react';
